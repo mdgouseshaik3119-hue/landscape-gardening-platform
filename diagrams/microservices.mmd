@@ -1,0 +1,12 @@
+graph TD
+
+A[API Gateway]
+--> B[Appointment Service]
+
+B --> C[DynamoDB]
+
+B --> D[SNS]
+
+D --> E[SQS]
+
+E --> F[Lambda Workers]

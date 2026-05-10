@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Transform: AWS::Serverless-2016-10-31
+
+Globals:
+
+  Function:
+
+    Runtime: python3.11
+
+    Timeout: 30
+
+
+Resources:
+
+  AppointmentsTable:
+
+    Type: AWS::DynamoDB::Table
+
+    Properties:
+
+      TableName: appointments
+
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+
+        - AttributeName: appointment_id
+          AttributeType: S
+
+        - AttributeName: client_id
+          AttributeType: S
+
+        - AttributeName: scheduled_date
+          AttributeType: S
+
+      KeySchema:
+
+        - AttributeName: appointment_id
+          KeyType: HASH
+
+      GlobalSecondaryIndexes:
+
+        - IndexName: client-date-index
+
+          KeySchema:
+
+            - AttributeName: client_id
+              KeyType: HASH
+
+            - AttributeName: scheduled_date
+              KeyType: RANGE
+
+          Projection:
+            ProjectionType: ALL
+
+
+  AppointmentCreatedTopic:
+    Type: AWS::SNS::Topic
+
+  WeatherAlertTopic:
+    Type: AWS::SNS::Topic
+
+  ReminderDueTopic:
+    Type: AWS::SNS::Topic
+
+  TeamNotificationTopic:
+    Type: AWS::SNS::Topic
+
+
+  ReminderDLQ:
+
+    Type: AWS::SQS::Queue
+
+
+  ReminderQueue:
+
+    Type: AWS::SQS::Queue
+
+    Properties:
+
+      RedrivePolicy:
+
+        deadLetterTargetArn:
+          !GetAtt ReminderDLQ.Arn
+
+        maxReceiveCount: 3
+
+
+  WeatherQueue:
+    Type: AWS::SQS::Queue
+
+  NotificationQueue:
+    Type: AWS::SQS::Queue
+
+  AppointmentQueue:
+    Type: AWS::SQS::Queue
+
+
+  ReminderSubscription:
+
+    Type: AWS::SNS::Subscription
+
+    Properties:
+
+      TopicArn: !Ref ReminderDueTopic
+
+      Protocol: sqs
+
+      Endpoint:
+        !GetAtt ReminderQueue.Arn
+
+
+  CreateAppointmentFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/create_appointment/
+
+      Events:
+
+        CreateAppointmentApi:
+
+          Type: Api
+
+          Properties:
+
+            Path: /appointments
+
+            Method: post
+
+
+  CheckWeatherFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/check_weather/
+
+
+  AppointmentProcessorFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/appointment_processor/
+
+
+  WeatherProcessorFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/weather_processor/
+
+
+  NotificationProcessorFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/notification_processor/
+
+
+  ReminderProcessorFunction:
+
+    Type: AWS::Serverless::Function
+
+    Properties:
+
+      Handler: app.lambda_handler
+
+      CodeUri: src/reminder_processor/
+
+      Events:
+
+        ReminderQueueEvent:
+
+          Type: SQS
+
+          Properties:
+
+            Queue:
+              !GetAtt ReminderQueue.Arn
+
+            BatchSize: 10
